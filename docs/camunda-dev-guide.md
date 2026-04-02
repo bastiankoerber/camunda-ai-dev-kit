@@ -161,6 +161,45 @@ Secrets (API keys, tokens) are referenced as `{{secrets.MY_SECRET}}` in input va
 ### REST connector input targets (must be exact):
 `method`, `url`, `body`, `headers`, `queryParameters`, `authentication.type`, `authentication.token`, `authentication.username`, `authentication.password`, `connectionTimeoutInSeconds`, `readTimeoutInSeconds`
 
+### Slack connector (`io.camunda:slack:1`):
+
+Input targets vary by method. Root-level: `token`, `method`. Method-specific fields use `data.*` prefix.
+
+**chat.postMessage:**
+```xml
+<zeebe:input source="{{secrets.SLACK_BOT_TOKEN}}" target="token"/>
+<zeebe:input source="chat.postMessage" target="method"/>
+<zeebe:input source="plainText" target="data.messageType"/>
+<zeebe:input source="=slackChannel" target="data.channel"/>
+<zeebe:input source="=slackMessage" target="data.text"/>
+```
+`data.messageType` is required (`plainText` or `messageBlock`). Channel accepts channel name, user ID (for DMs), or email.
+
+**conversations.create:**
+```xml
+<zeebe:input source="conversations.create" target="method"/>
+<zeebe:input source="=channelName" target="data.newChannelName"/>
+<zeebe:input source="PUBLIC" target="data.visibility"/>
+```
+Note: field is `data.newChannelName` (not `data.name`), `data.visibility` is `PUBLIC`/`PRIVATE` (not boolean).
+
+**conversations.invite:**
+```xml
+<zeebe:input source="conversations.invite" target="method"/>
+<zeebe:input source="=channelId" target="data.channelId"/>
+<zeebe:input source="=userIds" target="data.users"/>
+```
+
+Other methods: `reactions.add`, `pins.add`, `pins.remove`. Look up the element template JSON for full bindings.
+
+### Element Templates — do NOT set manually
+
+Do NOT add `zeebe:modelerTemplate` attributes or `elementTemplateId`/`elementTemplateVersion` task headers in generated BPMN. These cause "Template Not found" errors in Web Modeler.
+
+Instead: generate correct `zeebe:taskDefinition`, `zeebe:ioMapping`, and `zeebe:taskHeaders` matching the template's property bindings. The user applies the connector template from the Web Modeler UI after upload.
+
+To find correct input targets for any connector, fetch its element template JSON from: `https://github.com/camunda/connectors/tree/main/connectors/<name>/element-templates/`
+
 ---
 
 ## Agentic BPMN (AI Agents)

@@ -24,6 +24,6 @@ Tools can also be **sub-processes** for multi-step async patterns:
 - Use this for send+wait, request+callback, or any tool needing async interaction
 - See the "Sub-flow Tool Pattern" section in camunda-dev-guide.md
 
-For non-REST connectors as tools, look up their task type and input targets via the Camunda Docs MCP tool.
+For non-REST connectors as tools, look up their **element template JSON** from `https://github.com/camunda/connectors/tree/main/connectors/` for exact input target names. Do NOT add `zeebe:modelerTemplate` attributes or `elementTemplateId` headers — these cause errors in Web Modeler. The user applies templates from the Modeler UI after upload.
 
 Save to resources/. Deploy with c8ctl.

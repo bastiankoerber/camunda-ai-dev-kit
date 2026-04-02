@@ -128,10 +128,13 @@ All outbound connectors (REST, Slack, Kafka, SendGrid, OpenAI, AWS, etc.) use th
 ```
 
 ### To configure any specific connector:
-1. Look up the connector in Camunda docs (use the Docs MCP tool or https://docs.camunda.io/docs/components/connectors/out-of-the-box-connectors/)
-2. Find the **task type** (e.g., `io.camunda:http-json:1`, `io.camunda:slack:1`, `io.camunda:kafka:1`)
-3. Find the **required input target names** and expected values
-4. Apply them to the pattern above
+1. **Fetch the element template JSON** from `https://github.com/camunda/connectors/tree/main/connectors/<name>/element-templates/` — this is the authoritative source for input target names
+2. Find the **task type** in the template (property with `"binding": {"property": "type", "type": "zeebe:taskDefinition"}`)
+3. Find all **input bindings** (properties with `"binding": {"name": "...", "type": "zeebe:input"}`) — the `name` field is the exact `target` value for `<zeebe:input>`
+4. Note **conditional properties** — some inputs are only required when another property has a specific value (e.g., `data.text` only when `method` = `chat.postMessage`)
+5. Apply them to the universal pattern above
+
+Fall back to Camunda Docs MCP or https://docs.camunda.io/docs/components/connectors/out-of-the-box-connectors/ if the template JSON is unavailable.
 
 Secrets (API keys, tokens) are referenced as `{{secrets.MY_SECRET}}` in input values.
 
@@ -140,6 +143,7 @@ Secrets (API keys, tokens) are referenced as `{{secrets.MY_SECRET}}` in input va
 - Outputs (result extraction) go in `<zeebe:taskHeaders>` as `<zeebe:header>` — NOT in ioMapping
 - Response shape for REST: `response.status`, `response.headers`, `response.body`
 - `retryBackoff` is a reserved header key handled by the connector runtime
+- **Input target naming is connector-specific**: REST uses flat names (`method`, `url`, `body`) + `authentication.*`; Slack uses `data.*` prefix for method-specific fields. Always check the element template — do NOT guess target names.
 
 ### REST connector example (most common, `io.camunda:http-json:1`):
 ```xml
@@ -192,13 +196,29 @@ Note: field is `data.newChannelName` (not `data.name`), `data.visibility` is `PU
 
 Other methods: `reactions.add`, `pins.add`, `pins.remove`. Look up the element template JSON for full bindings.
 
-### Element Templates — do NOT set manually
+### Element Templates — do NOT set manually in BPMN XML
 
-Do NOT add `zeebe:modelerTemplate` attributes or `elementTemplateId`/`elementTemplateVersion` task headers in generated BPMN. These cause "Template Not found" errors in Web Modeler.
+Element templates are JSON files that define the connector's properties, UI groups, and validation rules for Web Modeler. Each connector has one in the `camunda/connectors` repo.
 
-Instead: generate correct `zeebe:taskDefinition`, `zeebe:ioMapping`, and `zeebe:taskHeaders` matching the template's property bindings. The user applies the connector template from the Web Modeler UI after upload.
+**When generating BPMN programmatically or with AI:**
 
-To find correct input targets for any connector, fetch its element template JSON from: `https://github.com/camunda/connectors/tree/main/connectors/<name>/element-templates/`
+Do NOT add `zeebe:modelerTemplate` / `zeebe:modelerTemplateVersion` attributes on service tasks, and do NOT add `elementTemplateId` / `elementTemplateVersion` task headers. These cause "Template Not found" errors in Web Modeler because the template must be resolved from the Modeler's internal catalog — raw XML references don't link to it.
+
+Instead:
+1. Generate BPMN with correct `zeebe:taskDefinition`, `zeebe:ioMapping`, and `zeebe:taskHeaders` that match the template's property bindings
+2. The user applies the connector template from the Web Modeler UI after upload (right-click task → "Apply template" or use the properties panel)
+3. Web Modeler will recognize the existing inputs and map them to the template fields
+
+**Reading element template JSON — how to extract input targets:**
+
+Each template property has a `binding` object:
+- `"type": "zeebe:input"` with `"name": "..."` → the `name` is the exact `target` for `<zeebe:input>`
+- `"type": "zeebe:taskDefinition"` with `"property": "type"` → the task type
+- `"type": "zeebe:taskHeader"` with `"key": "..."` → the `key` for `<zeebe:header>`
+- Properties with `"condition"` are only required when the condition matches (e.g., `body` only for POST/PUT/PATCH)
+- Properties with `"value"` have defaults — include them if they're required (`constraints.notEmpty`)
+
+Template JSON location: `https://github.com/camunda/connectors/tree/main/connectors/<name>/element-templates/`
 
 ---
 
